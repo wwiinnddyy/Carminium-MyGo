@@ -67,6 +67,9 @@ type pcmDeck struct {
 }
 
 func (s *playSession) startDecoder(parent context.Context, input, headers string, entry time.Duration, next bool) (*pcmDeck, error) {
+	if mobilePlatform() {
+		return s.startMobileDecoder(parent, input, entry, next)
+	}
 	ctx, cancel := context.WithCancel(parent)
 	cfg := player.DecoderConfig{FFmpeg: s.ffmpeg, Headers: headers, SampleRate: s.rate, Channels: s.ch, StartAt: entry}
 	cmd, err := player.BuildFFmpegCommandContext(ctx, cfg, input)

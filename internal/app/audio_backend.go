@@ -569,12 +569,12 @@ func (b *nativeBackend) Play(playCtx context.Context, track player.Track, positi
 		b.mu.Unlock()
 		return errAudioUnavailable
 	}
-	if b.ffmpeg == "" {
+	if b.ffmpeg == "" && !mobilePlatform() {
 		b.ffmpeg = player.FindBinary("", "ffmpeg")
 	}
 	ffmpeg, resolver, exclusive, device := b.ffmpeg, b.resolver, b.exclusive, b.deviceName
 	b.mu.Unlock()
-	if ffmpeg == "" {
+	if ffmpeg == "" && !mobilePlatform() {
 		_ = b.stopSession(true)
 		return fmt.Errorf("%w: ffmpeg not found", player.ErrDecoderUnavailable)
 	}

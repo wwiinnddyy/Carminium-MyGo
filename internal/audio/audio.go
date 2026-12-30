@@ -1,4 +1,6 @@
 // Package audio binds Carminium's Zig audio output and DSP library through MyGo FFI.
+//go:build !android && !ios
+
 package audio
 
 import (

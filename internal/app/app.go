@@ -115,26 +115,29 @@ type App struct {
 	artwork        *artworkState
 
 	// Navigation & layout signals
-	route            *ui.Signal[Route]
-	navStack         []Route
-	canGoBack        *ui.Signal[bool]
-	query            *ui.Signal[string]
-	status           *ui.Signal[string]
-	busy             *ui.Signal[bool]
-	navWide          *ui.Signal[bool]
-	npPaneOpen       *ui.Signal[bool]
-	npFullscreen     *ui.Signal[bool]
-	npMode           *ui.Signal[string] // "solo" | "duo" | "lyrics"
-	npTab            *ui.Signal[string] // "info" | "queue" | "lyrics"
-	npLogoEgg        *ui.Signal[bool]
-	npTheater        *ui.Signal[bool]
-	roamActive       *ui.Signal[bool]
-	titleMenuOpen    *ui.Signal[bool]
-	playlistsMenuOp  *ui.Signal[bool]
-	navPlaylistsMode *ui.Signal[string]
-	sidebarPlaylists *ui.Signal[[]library.Playlist]
-	lyricsSourceOpen *ui.Signal[bool]
-	lyricsSettingsOp *ui.Signal[bool]
+	route              *ui.Signal[Route]
+	navStack           []Route
+	canGoBack          *ui.Signal[bool]
+	mobileTab          *ui.Signal[int]
+	mobileMoreOpen     *ui.Signal[bool]
+	mobileSettingsList *ui.Signal[bool]
+	query              *ui.Signal[string]
+	status             *ui.Signal[string]
+	busy               *ui.Signal[bool]
+	navWide            *ui.Signal[bool]
+	npPaneOpen         *ui.Signal[bool]
+	npFullscreen       *ui.Signal[bool]
+	npMode             *ui.Signal[string] // "solo" | "duo" | "lyrics"
+	npTab              *ui.Signal[string] // "info" | "queue" | "lyrics"
+	npLogoEgg          *ui.Signal[bool]
+	npTheater          *ui.Signal[bool]
+	roamActive         *ui.Signal[bool]
+	titleMenuOpen      *ui.Signal[bool]
+	playlistsMenuOp    *ui.Signal[bool]
+	navPlaylistsMode   *ui.Signal[string]
+	sidebarPlaylists   *ui.Signal[[]library.Playlist]
+	lyricsSourceOpen   *ui.Signal[bool]
+	lyricsSettingsOp   *ui.Signal[bool]
 
 	// Detail navigation state
 	detailAlbumKey   *ui.Signal[string]
@@ -387,29 +390,32 @@ type App struct {
 func New(dataDir string) *App {
 	defs := settings.Defaults()
 	a := &App{
-		dataDir:          dataDir,
-		settingsPath:     filepath.Join(dataDir, "settings.json"),
-		settings:         defs,
-		route:            ui.NewSignal(RouteYourMix),
-		canGoBack:        ui.NewSignal(false),
-		query:            ui.NewSignal(""),
-		status:           ui.NewSignal("就绪"),
-		busy:             ui.NewSignal(false),
-		navWide:          ui.NewSignal(false),
-		npPaneOpen:       ui.NewSignal(false),
-		npFullscreen:     ui.NewSignal(false),
-		npMode:           ui.NewSignal(defs.NowPlayingContentMode),
-		npTab:            ui.NewSignal("info"),
-		npLogoEgg:        ui.NewSignal(false),
-		npTheater:        ui.NewSignal(false),
-		roamActive:       ui.NewSignal(false),
-		titleMenuOpen:    ui.NewSignal(false),
-		playlistsMenuOp:  ui.NewSignal(false),
-		navPlaylistsMode: ui.NewSignal(defs.NavPlaylistsMode),
-		sidebarPlaylists: ui.NewSignalFunc([]library.Playlist(nil), nil),
-		externalTracks:   ui.NewSignalFunc(map[string]Track(nil), nil),
-		lyricsSourceOpen: ui.NewSignal(false),
-		lyricsSettingsOp: ui.NewSignal(false),
+		dataDir:            dataDir,
+		settingsPath:       filepath.Join(dataDir, "settings.json"),
+		settings:           defs,
+		route:              ui.NewSignal(RouteYourMix),
+		canGoBack:          ui.NewSignal(false),
+		mobileTab:          ui.NewSignal(0),
+		mobileMoreOpen:     ui.NewSignal(false),
+		mobileSettingsList: ui.NewSignal(true),
+		query:              ui.NewSignal(""),
+		status:             ui.NewSignal("就绪"),
+		busy:               ui.NewSignal(false),
+		navWide:            ui.NewSignal(false),
+		npPaneOpen:         ui.NewSignal(false),
+		npFullscreen:       ui.NewSignal(false),
+		npMode:             ui.NewSignal(defs.NowPlayingContentMode),
+		npTab:              ui.NewSignal("info"),
+		npLogoEgg:          ui.NewSignal(false),
+		npTheater:          ui.NewSignal(false),
+		roamActive:         ui.NewSignal(false),
+		titleMenuOpen:      ui.NewSignal(false),
+		playlistsMenuOp:    ui.NewSignal(false),
+		navPlaylistsMode:   ui.NewSignal(defs.NavPlaylistsMode),
+		sidebarPlaylists:   ui.NewSignalFunc([]library.Playlist(nil), nil),
+		externalTracks:     ui.NewSignalFunc(map[string]Track(nil), nil),
+		lyricsSourceOpen:   ui.NewSignal(false),
+		lyricsSettingsOp:   ui.NewSignal(false),
 
 		detailAlbumKey:   ui.NewSignal(""),
 		detailArtistName: ui.NewSignal(""),

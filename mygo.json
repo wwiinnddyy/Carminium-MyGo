@@ -6,6 +6,24 @@
   "icon": "resources/icon.png",
   "out": "build",
   "main": ".",
+  "urlSchemes": ["carminium"],
+  "ios": {
+    "identifier": "com.wwiinnddyy.carminium.mygo",
+    "minimumSystemVersion": "17.0",
+    "orientations": ["portrait", "landscape"],
+    "backgroundModes": ["audio"],
+    "darkIcon": "resources/icon-dark.png"
+  },
+  "android": {
+    "identifier": "com.wwiinnddyy.carminium.mygo",
+    "minSdk": 26,
+    "abis": ["arm64"],
+    "permissions": ["READ_MEDIA_AUDIO", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS"],
+    "adaptiveIcon": {
+      "foreground": "resources/icon.png",
+      "background": "#F7F2F4"
+    }
+  },
   "linux": {
     "webview": false,
     "categories": ["AudioVideo", "Audio"]

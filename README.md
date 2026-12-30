@@ -17,6 +17,24 @@ go tool mygo dev
 
 如果克隆时跳过了 LFS 下载，请在仓库中运行 `git lfs pull`。运行 `go tool mygo build` 可将应用打包到 `build/`。
 
+## 移动端（MyGo）
+
+上游的 `mobile` 分支采用 Tauri；本仓库改用 MyGo 复用 Go 业务层、播放器状态机、曲库、歌词和 Material 组件。移动端 shell 使用 `github.com/egoist/mygo/ui/mobile`，提供底部导航、可拖拽 Sheet、移动端 Now Playing 页面和系统文件选择器。
+
+需要 Android Studio + Android SDK/NDK/JDK，或 macOS 上的 Xcode。开发命令：
+
+```sh
+# Android 模拟器或已连接设备
+go tool mygo devices
+go tool mygo dev -platform android
+
+# iOS 模拟器或已连接设备（macOS）
+go tool mygo devices
+go tool mygo dev -platform ios
+```
+
+当前移动端播放路径使用 MyGo 的移动音频输出和本地文件解码器；从系统文件选择器导入的音乐会复制到应用沙盒。网络音源、桌面托盘、Windows 独占音频和桌面歌词属于桌面专属能力，不会出现在移动端主壳中。
+
 **注意：** 此版本沿用原版 Carminium 的用户数据目录。与原版交替使用前，请先备份曲库和设置。
 
 ## 许可证

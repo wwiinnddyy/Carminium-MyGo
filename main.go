@@ -26,6 +26,11 @@ func legacyUserDataDir() string {
 		}
 	case "darwin":
 		return filepath.Join(home, "Library", "Application Support", "Carminium")
+	case "android", "ios":
+		if dir, err := os.UserConfigDir(); err == nil && dir != "" {
+			return filepath.Join(dir, "Carminium")
+		}
+		return filepath.Join(os.TempDir(), "Carminium")
 	default:
 		if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
 			return filepath.Join(dir, "Carminium")

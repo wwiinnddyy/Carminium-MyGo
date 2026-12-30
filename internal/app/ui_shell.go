@@ -89,6 +89,11 @@ func (a *App) view() {
 		}
 	})
 
+	if mobilePlatform() {
+		a.mobileView()
+		return
+	}
+
 	// Persistent root ZStack: keeps shell chrome, sidebar, content island,
 	// mini-player, side pane, fullscreen overlays, and modal dialogs cleanly mounted.
 	ui.ZStack().OnKey(a.handlePhysicalShortcut).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
