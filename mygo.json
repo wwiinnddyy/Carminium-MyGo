@@ -1,0 +1,20 @@
+{
+  "name": "Project Carminium",
+  "identifier": "Yunofactory.ProjectCarminium.Player",
+  "version": "1.3.367.2",
+  "license": "LGPL-3.0-or-later",
+  "icon": "resources/icon.png",
+  "out": "build",
+  "main": ".",
+  "linux": {
+    "webview": false,
+    "categories": ["AudioVideo", "Audio"]
+  },
+  "fileAssociations": [
+    {"ext": ["mp3", "flac", "ogg", "wav", "m4a", "aac", "opus", "wma", "oga", "weba", "webm", "amr", "awb", "aif", "aiff", "m4b", "m4r", "mka", "caf", "mp2", "ac3", "eac3", "au", "snd", "alac", "ape", "wv", "dsf", "dff"], "name": "Audio file", "role": "Viewer"}
+  ],
+  "updates": {
+    "publicKey": "z1Vjh1C0GRJpnGWVB3siKMbuXj91bxz//E7LuMiHIiU=",
+    "github": "Seirai-Haraguchi/Project-Carminium"
+  }
+}

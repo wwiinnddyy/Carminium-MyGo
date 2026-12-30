@@ -1,0 +1,33 @@
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const mod = b.createModule(.{
+        .root_source_file = b.path("carminium_audio.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    mod.addCSourceFile(.{ .file = b.path("miniaudio_impl.c"), .flags = &.{"-std=c11", "-DMA_NO_ENCODING", "-DMA_NO_GENERATION", "-DMA_NO_DECODING"} });
+    mod.addIncludePath(b.path("."));
+    mod.link_libc = true;
+    const os = target.result.os.tag;
+    if (os == .windows) {
+        mod.linkSystemLibrary("ole32", .{}); mod.linkSystemLibrary("ksuser", .{});
+        mod.linkSystemLibrary("avrt", .{}); mod.linkSystemLibrary("winmm", .{});
+    } else if (os == .linux) {
+        mod.linkSystemLibrary("asound", .{}); mod.linkSystemLibrary("pulse", .{});
+        mod.linkSystemLibrary("m", .{}); mod.linkSystemLibrary("dl", .{}); mod.linkSystemLibrary("pthread", .{});
+    } else if (os == .macos) {
+        mod.linkFramework("CoreAudio", .{}); mod.linkFramework("AudioToolbox", .{});
+        mod.linkFramework("CoreFoundation", .{}); mod.linkSystemLibrary("pthread", .{});
+        if (b.option([]const u8, "macos-sdk", "Path to the macOS SDK")) |sdk| {
+            mod.addSystemIncludePath(.{ .cwd_relative = b.fmt("{s}/usr/include", .{sdk}) });
+            mod.addLibraryPath(.{ .cwd_relative = b.fmt("{s}/usr/lib", .{sdk}) });
+            mod.addSystemFrameworkPath(.{ .cwd_relative = b.fmt("{s}/System/Library/Frameworks", .{sdk}) });
+        }
+    }
+    mod.addCMacro("MA_NO_ENCODING", ""); mod.addCMacro("MA_NO_GENERATION", ""); mod.addCMacro("MA_NO_DECODING", "");
+    const lib = b.addLibrary(.{ .name = "carminium_audio", .root_module = mod, .linkage = .dynamic });
+    b.installArtifact(lib);
+}
