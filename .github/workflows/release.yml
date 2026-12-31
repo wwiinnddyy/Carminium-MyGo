@@ -46,6 +46,7 @@ jobs:
       upstream: ${{ steps.resolve.outputs.upstream }}
       release_exists: ${{ steps.resolve.outputs.release_exists }}
       upstream_prerelease: ${{ steps.resolve.outputs.upstream_prerelease }}
+      upstream_release_exists: ${{ steps.resolve.outputs.upstream_release_exists }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -94,30 +95,50 @@ jobs:
           echo "Upstream repository: $upstream"
           echo "Target release: $tag"
 
-          if ! release_json="$(gh api "repos/$upstream/releases/tags/$tag" 2>/dev/null)"; then
-            echo "::error::Upstream has no release $tag. Version numbers must match an upstream published release."
-            exit 1
-          fi
-          upstream_draft="$(jq -r .draft <<<"$release_json")"
-          upstream_prerelease="$(jq -r .prerelease <<<"$release_json")"
-          if [ "$upstream_draft" != "false" ]; then
-            echo "::error::Upstream release $tag is still a draft"
-            exit 1
-          fi
-          if [ "$upstream_prerelease" = "true" ] && [ "$INPUT_PRERELEASE" != "true" ]; then
-            echo "::error::Upstream release $tag is a prerelease; enable prerelease to mirror it"
-            exit 1
-          fi
-
-          upstream_version_json="$(gh api "repos/$upstream/contents/version.json?ref=$tag" -H "Accept: application/vnd.github.raw=1")"
-          upstream_version="$(jq -r .version <<<"$upstream_version_json")"
-          if [ "$upstream_version" != "$version" ]; then
-            echo "::error::Upstream $tag has version.json version $upstream_version, expected $version"
-            exit 1
-          fi
-          if ! diff -u <(jq -S '{version, build, codename}' version.json) <(jq -S '{version, build, codename}' <<<"$upstream_version_json"); then
-            echo "::error::Our version.json differs from upstream $tag. Copy upstream version.json and run 'go run ./tools/syncversion' before releasing."
-            exit 1
+          upstream_release_exists=false
+          upstream_prerelease=false
+          if release_json="$(gh api "repos/$upstream/releases/tags/$tag" 2>/dev/null || true)" && [ -n "$release_json" ]; then
+            upstream_draft="$(jq -r .draft <<<"$release_json")"
+            upstream_prerelease="$(jq -r .prerelease <<<"$release_json")"
+            if [ "$upstream_draft" != "false" ]; then
+              echo "::error::Upstream release $tag is still a draft"
+              exit 1
+            fi
+            if [ "$upstream_prerelease" = "true" ] && [ "$INPUT_PRERELEASE" != "true" ]; then
+              echo "::error::Upstream release $tag is a prerelease; enable prerelease to mirror it"
+              exit 1
+            fi
+            upstream_version_json="$(gh api "repos/$upstream/contents/version.json?ref=$tag" -H "Accept: application/vnd.github.raw=1")"
+            upstream_version="$(jq -r .version <<<"$upstream_version_json")"
+            if [ "$upstream_version" != "$version" ]; then
+              echo "::error::Upstream $tag has version.json version $upstream_version, expected $version"
+              exit 1
+            fi
+            if ! diff -u <(jq -S '{version, build, codename}' version.json) <(jq -S '{version, build, codename}' <<<"$upstream_version_json"); then
+              echo "::error::Our version.json differs from upstream $tag. Copy upstream version.json and run 'go run ./tools/syncversion' before releasing."
+              exit 1
+            fi
+            upstream_release_exists=true
+            echo "Upstream release $tag matches our version.json."
+          else
+            # Intermediate upstream version: it has no GitHub Release, but its
+            # exact version.json existed in upstream history (for example
+            # 1.3.367.2 at 1a0b52a before 1.3.400.0 was released).
+            match=""
+            while read -r sha; do
+              [ -n "$sha" ] || continue
+              content="$(gh api "repos/$upstream/contents/version.json?ref=$sha" -H "Accept: application/vnd.github.raw=1" 2>/dev/null || true)"
+              if [ -n "$content" ] && [ "$(jq -r .version <<<"$content" 2>/dev/null || true)" = "$version" ] \
+                 && diff -q <(jq -S '{version, build, codename}' version.json) <(jq -S '{version, build, codename}' <<<"$content") >/dev/null; then
+                match="$sha"
+                break
+              fi
+            done < <(gh api "repos/$upstream/commits?path=version.json&per_page=100" --jq '.[].sha' 2>/dev/null || true)
+            if [ -z "$match" ]; then
+              echo "::error::Upstream has no release $tag and no upstream version.json in history matches version $(jq -r .version version.json) / build $(jq -r .build version.json)."
+              exit 1
+            fi
+            echo "Upstream published no $tag release; version.json at upstream commit $match matches our intermediate version."
           fi
           go run ./tools/syncversion -check
 
@@ -148,6 +169,7 @@ jobs:
             echo "upstream=$upstream"
             echo "release_exists=$release_exists"
             echo "upstream_prerelease=$upstream_prerelease"
+            echo "upstream_release_exists=$upstream_release_exists"
           } >> "$GITHUB_OUTPUT"
 
   build:
@@ -222,20 +244,27 @@ jobs:
           VERSION: ${{ needs.verify.outputs.version }}
           TAG: ${{ needs.verify.outputs.tag }}
           UPSTREAM: ${{ needs.verify.outputs.upstream }}
+          UPSTREAM_RELEASE_EXISTS: ${{ needs.verify.outputs.upstream_release_exists }}
         run: |
           set -euo pipefail
-          body="$(gh api "repos/$UPSTREAM/releases/tags/$TAG" --jq .body)"
-          changelog="$(printf '%s\n' "$body" | awk -v ver="$VERSION" '
-            $0 ~ ("^#+ " ver "([[:space:]]|$)") { printing = 1 }
-            printing && /^## 反馈与贡献/ { exit }
-            printing { print }
-          ')"
+          body=""
+          changelog=""
+          header="> 本版本对应上游中间版本 \`$VERSION\`（上游未单独发布该版本的 Release，但上游 \`version.json\` 历史中存在相同版本信息）。"
+          if [ "$UPSTREAM_RELEASE_EXISTS" = "true" ]; then
+            body="$(gh api "repos/$UPSTREAM/releases/tags/$TAG" --jq .body)"
+            changelog="$(printf '%s\n' "$body" | awk -v ver="$VERSION" '
+              $0 ~ ("^#+ " ver "([[:space:]]|$)") { printing = 1 }
+              printing && /^## 反馈与贡献/ { exit }
+              printing { print }
+            ')"
+            header="> 本版本对应上游 [Project-Carminium $TAG](https://github.com/$UPSTREAM/releases/tag/$TAG)，功能与上游对齐。"
+          fi
           {
-            echo "> 本版本对应上游 [Project-Carminium $TAG](https://github.com/$UPSTREAM/releases/tag/$TAG)，功能与上游对齐。"
+            echo "$header"
             echo
             if [ -n "$changelog" ]; then
               printf '%s\n' "$changelog"
-            else
+            elif [ -n "$body" ]; then
               printf '%s\n' "$body"
             fi
             echo

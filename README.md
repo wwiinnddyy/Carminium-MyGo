@@ -51,8 +51,8 @@ go tool mygo dev -platform ios
 
 - [`build.yml`](.github/workflows/build.yml)：在推送到 `mygo`、Pull Request、手动触发或被 release 工作流调用时运行。先校验版本文件一致，再构建 5 个平台并上传 Actions artifact（保留 14 天），不创建 tag 或 Release。
 - [`release.yml`](.github/workflows/release.yml)：仅手动触发（`workflow_dispatch`，在 `mygo` 分支）。发布前校验：
-  - 上游已存在且已发布对应的 `v<version>` Release；
-  - 上游该 tag 的 `version.json` 与本仓库 `version.json` 完全一致；
+  - 上游已发布对应的 `v<version>` Release；或该中间版本没有上游 Release，但上游历史中存在与本仓库完全一致的 `version.json`（`version` / `build` / `codename`）；
+  - 上游该 tag 或对应提交的 `version.json` 与本仓库 `version.json` 完全一致；
   - `mygo.json`/`releases.go` 派生文件一致，`updates.github` 指向本仓库，`MYGO_UPDATER_PRIVATE_KEY` 存在；
   - 需勾选 `features_ported` 确认已移植该版本功能。
 
