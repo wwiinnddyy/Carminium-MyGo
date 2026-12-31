@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -34,10 +35,17 @@ pub fn build(b: *std.Build) void {
     } else if (os == .macos) {
         mod.linkFramework("CoreAudio", .{}); mod.linkFramework("AudioToolbox", .{});
         mod.linkFramework("CoreFoundation", .{}); mod.linkSystemLibrary("pthread", .{});
-        if (b.option([]const u8, "macos-sdk", "Path to the macOS SDK")) |sdk| {
-            mod.addSystemIncludePath(.{ .cwd_relative = b.fmt("{s}/usr/include", .{sdk}) });
-            mod.addLibraryPath(.{ .cwd_relative = b.fmt("{s}/usr/lib", .{sdk}) });
-            mod.addSystemFrameworkPath(.{ .cwd_relative = b.fmt("{s}/System/Library/Frameworks", .{sdk}) });
+        // Zig does not find the macOS SDK by itself when mygo passes an
+        // explicit target: ask xcrun for it, unless -Dmacos-sdk says otherwise.
+        var sdk = b.option([]const u8, "macos-sdk", "Path to the macOS SDK");
+        if (sdk == null and builtin.os.tag == .macos) {
+            const out = b.run(&.{ "xcrun", "--show-sdk-path" });
+            sdk = std.mem.trim(u8, out, " \t\r\n");
+        }
+        if (sdk) |s| {
+            mod.addSystemIncludePath(.{ .cwd_relative = b.fmt("{s}/usr/include", .{s}) });
+            mod.addLibraryPath(.{ .cwd_relative = b.fmt("{s}/usr/lib", .{s}) });
+            mod.addSystemFrameworkPath(.{ .cwd_relative = b.fmt("{s}/System/Library/Frameworks", .{s}) });
         }
     }
     mod.addCMacro("MA_NO_ENCODING", ""); mod.addCMacro("MA_NO_GENERATION", ""); mod.addCMacro("MA_NO_DECODING", "");
