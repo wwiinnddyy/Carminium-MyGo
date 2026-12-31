@@ -37,6 +37,24 @@ go tool mygo dev -platform ios
 
 **注意：** 此版本沿用原版 Carminium 的用户数据目录。与原版交替使用前，请先备份曲库和设置。
 
+## GitHub Actions 打包
+
+仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)，在推送到 `main`、提交 Pull Request、推送 `v*` 标签或手动触发时构建桌面与移动端安装包：
+
+| Artifact | 平台 | 产物 |
+|---|---|---|
+| `desktop-windows-x64` | Windows amd64 | NSIS 安装程序、便携版 zip |
+| `desktop-linux-x64` | Linux amd64 | `.tar.gz`、`.deb`、`.rpm` |
+| `desktop-macos-x64` | macOS x64（Apple Silicon 需 Rosetta） | `.dmg`、`.app` 压缩包 |
+| `mobile-android` | Android arm64 | `.apk`、`.aab` |
+| `mobile-ios` | iOS arm64 | 未签名 `.ipa` |
+
+- 每次运行都会把产物作为 Actions artifact 上传（保留 14 天）。
+- 推送与 `mygo.json` 版本一致的 `v*` 标签，或手动触发时勾选 `release`，会创建或更新一个**草稿** GitHub Release，并附加全部产物与 `SHA256SUMS`；发布前可在 Releases 页面检查。
+- 当前工作流不做发布签名：macOS 应用为 ad-hoc 签名，Windows 安装包未签名，Android 使用调试密钥签名（Google Play 不接受），iOS 在 CI 中临时将 `ios.distribution` 设为 `unsigned` 以产出未签名 `.ipa`（可用侧载工具签名，本地配置保持默认的 `app-store`）。需要签名分发时，可在此基础上接入证书与密钥机密。
+- 仓库内自带的 macOS FFmpeg/FFprobe 是 x86_64 二进制，因此桌面 macOS 产物为 `darwin/amd64`；Apple Silicon 需要安装 Rosetta 2。
+- 手动触发时可用 `version` 输入覆盖构建版本号，默认使用 `mygo.json` 的 `version`。
+
 ## 许可证
 
 沿用上游的 [LGPL-3.0-or-later](LICENSE) 许可证。第三方组件及字体遵循各自的许可证。

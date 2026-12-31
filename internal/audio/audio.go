@@ -15,6 +15,8 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo/ffi"
+
+	audioffi "carminium-mygo/internal/audio/ffi"
 )
 
 // Device is a playback device reported by the native backend.
@@ -58,7 +60,7 @@ var (
 	pcmTimers sync.Pool
 )
 
-func bind() error { return bindLibrary(library, &libFns) }
+func bind() error { return bindLibrary(audioffi.Library, &libFns) }
 
 func bindLibrary(lib *ffi.Library, fns *nativeFns) error {
 	if err := lib.Bind(fns); err != nil {

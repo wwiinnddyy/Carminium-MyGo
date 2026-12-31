@@ -44,7 +44,7 @@ func TestNaturalEndClosesNativePlayback(t *testing.T) {
 	}
 	a := New(dir)
 	defer a.Close()
-	a.backend.Configure(filepath.Join("..", "..", "resources"))
+	a.backend.Configure(filepath.Join("..", "..", "resources", "windows"))
 	a.pushDSPConfig()
 	states := make(chan player.PlayerState, 4)
 	errs := make(chan error, 4)

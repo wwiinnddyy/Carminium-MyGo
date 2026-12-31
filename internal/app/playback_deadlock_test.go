@@ -13,8 +13,8 @@ import (
 
 func TestNativeBackendRealPlaySeekPauseNoDeadlock(t *testing.T) {
 	dll := filepath.Join("..", "..", ".mygo", "native", "windows-amd64", "carminium_audio.dll")
-	ffmpeg := filepath.Join("..", "..", "resources", "bin", "win32", "ffmpeg.exe")
-	resDir := filepath.Join("..", "..", "resources")
+	ffmpeg := filepath.Join("..", "..", "resources", "windows", "bin", "win32", "ffmpeg.exe")
+	resDir := filepath.Join("..", "..", "resources", "windows")
 	if _, err := os.Stat(dll); err != nil {
 		t.Skipf("native audio dll missing: %v", err)
 	}

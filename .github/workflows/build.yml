@@ -1,0 +1,322 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (defaults to mygo.json; a leading v is ignored)"
+        required: false
+        type: string
+      release:
+        description: "Create or update a draft GitHub Release with the built packages"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ZIG_VERSION: "0.16.0"
+
+jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Resolve version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          config_version="$(jq -r .version mygo.json)"
+          if [ -n "$INPUT_VERSION" ]; then
+            version="${INPUT_VERSION#v}"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [ "$version" != "$config_version" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match mygo.json version $config_version. Bump mygo.json before tagging, or dispatch the workflow with an explicit version."
+              exit 1
+            fi
+          else
+            version="$config_version"
+          fi
+          if [ -z "$version" ]; then
+            echo "::error::Could not determine the version to build"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Building Project Carminium $version"
+
+  desktop:
+    name: Desktop ${{ matrix.name }}
+    needs: meta
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            platform: windows/amd64
+            artifact: desktop-windows-x64
+            lfs: resources/windows/**
+          - name: Linux x64
+            os: ubuntu-latest
+            platform: linux/amd64
+            artifact: desktop-linux-x64
+            lfs: resources/linux/**
+          - name: macOS x64
+            os: macos-latest
+            platform: darwin/amd64
+            artifact: desktop-macos-x64
+            lfs: resources/darwin/**
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pull this platform's FFmpeg binaries (Git LFS)
+        run: git lfs pull --include="${{ matrix.lfs }}"
+      - name: Make FFmpeg executable
+        if: runner.os != 'Windows'
+        shell: bash
+        run: chmod +x resources/*/bin/*/ffmpeg resources/*/bin/*/ffprobe
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - name: Install Linux audio headers for the Zig library
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpulse-dev
+      - name: Point Zig at the macOS SDK
+        if: runner.os == 'macOS'
+        run: echo "SDKROOT=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Cache NSIS
+        if: runner.os == 'Windows'
+        uses: actions/cache@v6
+        with:
+          path: ~\AppData\Local\mygo\nsis-*
+          key: nsis-${{ hashFiles('go.sum') }}
+      - name: Build
+        run: go tool mygo build -platform "${{ matrix.platform }}" -version "${{ needs.meta.outputs.version }}"
+
+      - name: Collect artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          $out = "build/windows-amd64"
+          $setup = Get-ChildItem $out -Filter '*-setup-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw "Windows installer not found in $out" }
+          Copy-Item $setup.FullName "dist/Project-Carminium-$env:VERSION-windows-amd64-setup.exe"
+
+          $stage = Join-Path $env:RUNNER_TEMP 'portable'
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item -Path "$out/*" -Destination $stage -Recurse -Force
+          Get-ChildItem -Path $stage -Filter '*-setup-*.exe' | Remove-Item -Force
+          $zip = "dist/Project-Carminium-$env:VERSION-windows-amd64-portable.zip"
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (Test-Path $sevenZip) {
+            & $sevenZip a -tzip $zip "$stage\*" -mx=5 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "7-Zip failed with exit code $LASTEXITCODE" }
+          } else {
+            Compress-Archive -Path "$stage\*" -DestinationPath $zip -CompressionLevel Optimal
+          }
+
+      - name: Collect artifacts (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          shopt -s nullglob
+          files=(build/linux-amd64/*.tar.gz build/linux-amd64/*.deb build/linux-amd64/*.rpm)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No Linux packages were produced"
+            exit 1
+          fi
+          cp "${files[@]}" dist/
+
+      - name: Collect artifacts (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          shopt -s nullglob
+          dmg=(build/darwin-amd64/*.dmg)
+          if [ ${#dmg[@]} -eq 0 ]; then
+            echo "::error::No macOS disk image was produced"
+            exit 1
+          fi
+          cp "${dmg[0]}" "dist/Project-Carminium-$VERSION-macos-x64.dmg"
+          app="build/darwin-amd64/Project Carminium.app"
+          if [ ! -d "$app" ]; then
+            echo "::error::$app was not produced"
+            exit 1
+          fi
+          ditto -c -k --keepParent "$app" "dist/Project-Carminium-$VERSION-macos-x64.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Mobile Android (arm64)
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.2.12479018
+      - name: Select the Android NDK
+        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Cache Gradle
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-*
+            ~/.gradle/caches/modules-2/metadata-*
+            ~/.gradle/wrapper/dists
+          key: gradle-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Build
+        run: go tool mygo build -platform android -version "${{ needs.meta.outputs.version }}"
+      - name: Collect artifacts
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          apk="build/android/project-carminium-$VERSION.apk"
+          aab="build/android/project-carminium-$VERSION.aab"
+          for f in "$apk" "$aab"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::$f was not produced"
+              exit 1
+            fi
+          done
+          cp "$apk" "dist/Project-Carminium-$VERSION-android-arm64.apk"
+          cp "$aab" "dist/Project-Carminium-$VERSION-android-arm64.aab"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-android
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  ios:
+    name: Mobile iOS (arm64, unsigned)
+    needs: meta
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Use an unsigned iOS distribution in CI
+        run: |
+          set -euo pipefail
+          jq '.ios.distribution = "unsigned"' mygo.json > mygo.json.tmp
+          mv mygo.json.tmp mygo.json
+      - name: Build
+        run: go tool mygo build -platform ios -version "${{ needs.meta.outputs.version }}"
+      - name: Collect artifacts
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ipa="build/ios-arm64/project-carminium-$VERSION.ipa"
+          if [ ! -f "$ipa" ]; then
+            echo "::error::$ipa was not produced"
+            exit 1
+          fi
+          cp "$ipa" "dist/Project-Carminium-$VERSION-ios-arm64-unsigned.ipa"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-ios
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Draft GitHub Release
+    needs: [meta, desktop, android, ios]
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && inputs.release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+          cat SHA256SUMS
+      - name: Create or update the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; replacing its assets."
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
+              --target "$GITHUB_SHA" --title "Project Carminium MyGo $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
