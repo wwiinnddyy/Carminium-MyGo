@@ -97,7 +97,8 @@ jobs:
 
           upstream_release_exists=false
           upstream_prerelease=false
-          if release_json="$(gh api "repos/$upstream/releases/tags/$tag" 2>/dev/null || true)" && [ -n "$release_json" ]; then
+          release_json=""
+          if release_json="$(gh api "repos/$upstream/releases/tags/$tag" 2>/dev/null)"; then
             upstream_draft="$(jq -r .draft <<<"$release_json")"
             upstream_prerelease="$(jq -r .prerelease <<<"$release_json")"
             if [ "$upstream_draft" != "false" ]; then
