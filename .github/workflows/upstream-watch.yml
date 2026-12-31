@@ -48,6 +48,8 @@ jobs:
             exit 0
           fi
 
+          # gh issue list fails when the label does not exist yet, so create it first.
+          gh label create upstream-sync --repo "$GITHUB_REPOSITORY" --color 0e8a16 --description "Upstream release sync tasks" >/dev/null 2>&1 || true
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label upstream-sync --limit 100 --json number,title \
             | jq -r --arg tag "$latest_tag" '[.[] | select(.title | contains($tag))][0].number // empty')"
           if [ -n "$existing" ]; then
@@ -55,7 +57,6 @@ jobs:
             exit 0
           fi
 
-          gh label create upstream-sync --repo "$GITHUB_REPOSITORY" --color 0e8a16 --description "Upstream release sync tasks" >/dev/null 2>&1 || true
           title="Upstream release $latest_tag 已发布：移植功能并更新 version.json"
           body="$(cat <<EOF
           上游发布了新版本 **$latest_tag**，本仓库当前版本为 **$current**。按版本对齐原则，请完成以下步骤后再发布：
