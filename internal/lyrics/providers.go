@@ -94,7 +94,7 @@ func (s *lrclibSource) getCache(id string) (lrclibItem, bool) {
 
 func (s *lrclibSource) Search(ctx context.Context, query string) ([]SearchHit, error) {
 	u := QueryURL("https://lrclib.net/api/search", url.Values{"q": {query}})
-	hdr := http.Header{"User-Agent": {"ProjectCarminium/1.3 (https://github.com/Seirai-Haraguchi/Project-Carminium)"}}
+	hdr := http.Header{"User-Agent": {"Carminium-MyGo/1.3 (https://github.com/wwiinnddyy/Carminium-MyGo)"}}
 	raw, err := HTTPGet(ctx, s.client, u, hdr)
 	if err != nil {
 		return nil, err

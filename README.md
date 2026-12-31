@@ -39,7 +39,7 @@ go tool mygo dev -platform ios
 
 ## GitHub Actions 打包
 
-仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)，在推送到 `main`、提交 Pull Request、推送 `v*` 标签或手动触发时构建桌面与移动端安装包：
+默认分支为 `mygo`，用来标识这个基于 MyGo 的独立版本。仓库自带 [`.github/workflows/build.yml`](.github/workflows/build.yml)，在推送到 `mygo`、提交 Pull Request、推送 `v*` 标签或手动触发时构建桌面与移动端安装包：
 
 | Artifact | 平台 | 产物 |
 |---|---|---|
@@ -51,6 +51,7 @@ go tool mygo dev -platform ios
 
 - 每次运行都会把产物作为 Actions artifact 上传（保留 14 天）。
 - 推送与 `mygo.json` 版本一致的 `v*` 标签，或手动触发时勾选 `release`，会创建或更新一个**草稿** GitHub Release，并附加全部产物与 `SHA256SUMS`；发布前可在 Releases 页面检查。
+- 应用内版本检查与本仓库的 GitHub Release 对接（`wwiinnddyy/Carminium-MyGo`）。桌面构建在 `MYGO_UPDATER_PRIVATE_KEY` 机密存在时会同时生成签名的更新文件（`update-<平台>.json`、更新归档与增量 `.delta`）并随 Release 上传；把草稿 Release 正式发布后，已安装的应用即可检查并自动更新。公钥保存在 `mygo.json` 的 `updates.publicKey`，私钥只存放在仓库 Secret 中。
 - 当前工作流不做发布签名：macOS 应用为 ad-hoc 签名，Windows 安装包未签名，Android 使用调试密钥签名（Google Play 不接受），iOS 在 CI 中临时将 `ios.distribution` 设为 `unsigned` 以产出未签名 `.ipa`（可用侧载工具签名，本地配置保持默认的 `app-store`）。需要签名分发时，可在此基础上接入证书与密钥机密。
 - 仓库内自带的 macOS FFmpeg/FFprobe 是 x86_64 二进制，因此桌面 macOS 产物为 `darwin/amd64`；Apple Silicon 需要安装 Rosetta 2。
 - 手动触发时可用 `version` 输入覆盖构建版本号，默认使用 `mygo.json` 的 `version`。

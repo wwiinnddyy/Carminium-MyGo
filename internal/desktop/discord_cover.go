@@ -16,17 +16,17 @@ import (
 )
 
 const (
-	DiscordBadgeImageURL   = "https://raw.githubusercontent.com/Seirai-Haraguchi/Project-Carminium/main/build/icon-512.png"
-	discordCoverTimeout    = 1500 * time.Millisecond
-	discordCoverMissTTL    = 60 * time.Second
-	discordCoverCacheMax   = 200
-	discordCoverUserAgent  = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Carminium/1.0"
+	DiscordBadgeImageURL  = "https://raw.githubusercontent.com/wwiinnddyy/Carminium-MyGo/mygo/resources/icon.png"
+	discordCoverTimeout   = 1500 * time.Millisecond
+	discordCoverMissTTL   = 60 * time.Second
+	discordCoverCacheMax  = 200
+	discordCoverUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Carminium/1.0"
 )
 
 var (
-	discordParensRE   = regexp.MustCompile(`(?:\([^)]*\)|\[[^\]]*\]|（[^）]*）|【[^】]*】)`)
-	discordArtistSep  = regexp.MustCompile(`(?i)\s*(?:/|,|;|、|&|\bfeat\.|\bft\.|\bwith\b)\s*`)
-	itunesSizeRE      = regexp.MustCompile(`100x100bb(\.\w+)?$`)
+	discordParensRE  = regexp.MustCompile(`(?:\([^)]*\)|\[[^\]]*\]|（[^）]*）|【[^】]*】)`)
+	discordArtistSep = regexp.MustCompile(`(?i)\s*(?:/|,|;|、|&|\bfeat\.|\bft\.|\bwith\b)\s*`)
+	itunesSizeRE     = regexp.MustCompile(`100x100bb(\.\w+)?$`)
 )
 
 type discordCoverEntry struct {
@@ -106,7 +106,7 @@ func scoreDiscordCoverCandidate(title, artist, album string, cand discordCoverCa
 	} else {
 		caFull := normalizeDiscordMatch(cand.artist)
 		cArts := splitDiscordArtists(cand.artist)
-		outer:
+	outer:
 		for _, qa := range qArts {
 			if qa == caFull || (len([]rune(qa)) >= 2 && len([]rune(caFull)) >= 2 && (strings.Contains(caFull, qa) || strings.Contains(qa, caFull))) {
 				aScore = 1

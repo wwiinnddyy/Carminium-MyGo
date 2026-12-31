@@ -2,10 +2,10 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [mygo]
     tags: ["v*"]
   pull_request:
-    branches: [main]
+    branches: [mygo]
   workflow_dispatch:
     inputs:
       version:
@@ -118,6 +118,8 @@ jobs:
           path: ~\AppData\Local\mygo\nsis-*
           key: nsis-${{ hashFiles('go.sum') }}
       - name: Build
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: go tool mygo build -platform "${{ matrix.platform }}" -version "${{ needs.meta.outputs.version }}"
 
       - name: Collect artifacts (Windows)
@@ -136,7 +138,7 @@ jobs:
           $stage = Join-Path $env:RUNNER_TEMP 'portable'
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           Copy-Item -Path "$out/*" -Destination $stage -Recurse -Force
-          Get-ChildItem -Path $stage -Filter '*-setup-*.exe' | Remove-Item -Force
+          Get-ChildItem -Path $stage -File | Where-Object { $_.Name -like '*-setup-*.exe' -or $_.Name -like '*.tar.gz' -or $_.Name -like '*.delta' -or $_.Name -like 'update-*.json' } | Remove-Item -Force
           $zip = "dist/Project-Carminium-$env:VERSION-windows-amd64-portable.zip"
           $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
           if (Test-Path $sevenZip) {
@@ -145,6 +147,8 @@ jobs:
           } else {
             Compress-Archive -Path "$stage\*" -DestinationPath $zip -CompressionLevel Optimal
           }
+          # Signed update archives and manifests read by the in-app MyGo updater.
+          Get-ChildItem -Path $out -File | Where-Object { $_.Name -like 'update-*.json' -or $_.Name -like '*.tar.gz' -or $_.Name -like '*.delta' } | Copy-Item -Destination dist
 
       - name: Collect artifacts (Linux)
         if: runner.os == 'Linux'
@@ -161,6 +165,10 @@ jobs:
             exit 1
           fi
           cp "${files[@]}" dist/
+          extras=(build/linux-amd64/update-*.json build/linux-amd64/*.delta)
+          if [ ${#extras[@]} -gt 0 ]; then
+            cp "${extras[@]}" dist/
+          fi
 
       - name: Collect artifacts (macOS)
         if: runner.os == 'macOS'
@@ -183,6 +191,10 @@ jobs:
             exit 1
           fi
           ditto -c -k --keepParent "$app" "dist/Project-Carminium-$VERSION-macos-x64.zip"
+          extras=(build/darwin-amd64/*.tar.gz build/darwin-amd64/*.delta build/darwin-amd64/update-*.json)
+          if [ ${#extras[@]} -gt 0 ]; then
+            cp "${extras[@]}" dist/
+          fi
 
       - uses: actions/upload-artifact@v7
         with:

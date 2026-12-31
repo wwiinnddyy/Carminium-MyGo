@@ -104,7 +104,7 @@ func TestReleaseSourcesAndCurrentNotes(t *testing.T) {
 		switch r.URL.Path {
 		case "/gh/releases/latest":
 			fmt.Fprint(w, `{"tag_name":"v1.3.9.8"}`)
-		case "/gl/repository/tags":
+		case "/tags/tags":
 			fmt.Fprint(w, `[{"name":"1.3.100.2"}]`)
 		case "/gh/releases/tags/" + Version:
 			fmt.Fprintf(w, `{"tag_name":%q,"body":"current notes"}`, Version)
@@ -113,9 +113,13 @@ func TestReleaseSourcesAndCurrentNotes(t *testing.T) {
 		}
 	}))
 	defer s.Close()
-	r, err := checkReleaseSources(t.Context(), s.URL+"/gh", s.URL+"/gl")
-	if err != nil || r.Tag != "1.3.100.2" {
+	r, err := checkLatestRelease(t.Context(), s.URL+"/gh")
+	if err != nil || r.Tag != "v1.3.9.8" || r.URL != githubReleases+"/tag/v1.3.9.8" {
 		t.Fatalf("wrong candidate: %+v %v", r, err)
+	}
+	r, err = checkLatestRelease(t.Context(), s.URL+"/tags")
+	if err != nil || r.Tag != "1.3.100.2" {
+		t.Fatalf("wrong tag fallback: %+v %v", r, err)
 	}
 	r, err = currentRelease(t.Context(), s.URL+"/gh")
 	if err != nil || r.Body != "current notes" {

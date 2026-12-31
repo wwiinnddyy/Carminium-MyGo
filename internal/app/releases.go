@@ -17,10 +17,9 @@ const (
 	Version        = "1.3.367.2"
 	buildNumber    = "538.133672"
 	codename       = "五月猫"
-	githubAPI      = "https://api.github.com/repos/Seirai-Haraguchi/Project-Carminium"
-	gitlabAPI      = "https://gitlab.com/api/v4/projects/Seirai-Haraguchi%2Fcarminium"
-	githubReleases = "https://github.com/Seirai-Haraguchi/Project-Carminium/releases"
-	gitlabProject  = "https://gitlab.com/Seirai-Haraguchi/carminium"
+	githubRepo     = "wwiinnddyy/Carminium-MyGo"
+	githubAPI      = "https://api.github.com/repos/" + githubRepo
+	githubReleases = "https://github.com/" + githubRepo + "/releases"
 )
 
 // Upstream uses four numeric components, including version numbers that are
@@ -79,86 +78,39 @@ func fetchReleaseJSON(ctx context.Context, path string, data any) error {
 	return json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(data)
 }
 
-// Link to the publisher's release, never install an Electron asset as a MyGo build.
-func latestRelease(ctx context.Context, api string, gitlab bool) (release, error) {
+// latestRelease reads the newest release of the fork's GitHub repository, or
+// its newest tag when no release has been published yet.
+func latestRelease(ctx context.Context, api string) (release, error) {
 	var r release
-	var err error
-	if gitlab {
-		var list []release
-		err = fetchReleaseJSON(ctx, api+"/releases?per_page=1", &list)
-		if len(list) > 0 {
-			r = list[0]
-		}
-	} else {
-		err = fetchReleaseJSON(ctx, api+"/releases/latest", &r)
-	}
+	err := fetchReleaseJSON(ctx, api+"/releases/latest", &r)
 	if err != nil && !errors.Is(err, errReleaseMissing) {
 		return release{}, err
 	}
 	if r.Tag == "" {
-		endpoint := "/tags?per_page=1"
-		if gitlab {
-			endpoint = "/repository" + endpoint
-		}
 		var tags []struct {
 			Name string `json:"name"`
 		}
-		if err := fetchReleaseJSON(ctx, api+endpoint, &tags); err != nil {
+		if err := fetchReleaseJSON(ctx, api+"/tags?per_page=1", &tags); err != nil {
 			return release{}, err
 		}
 		if len(tags) == 0 {
 			return release{}, errReleaseMissing
 		}
 		r.Tag = tags[0].Name
-		if gitlab {
-			r.URL = gitlabProject + "/-/tags/" + url.PathEscape(r.Tag)
-		}
 	}
 	if compareVersions(r.Tag, "") <= 0 {
 		return release{}, errReleaseMissing
 	}
 	if r.URL == "" {
-		base := githubReleases + "/tag/"
-		if gitlab {
-			base = gitlabProject + "/-/releases/"
-		}
-		r.URL = base + url.PathEscape(r.Tag)
+		r.URL = githubReleases + "/tag/" + url.PathEscape(r.Tag)
 	}
 	return r, nil
 }
 
-func checkReleaseSources(ctx context.Context, github, gitlab string) (release, error) {
+func checkLatestRelease(ctx context.Context, api string) (release, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	type result struct {
-		r   release
-		err error
-	}
-	results := make(chan result, 2)
-	for i, api := range []string{github, gitlab} {
-		go func() {
-			r, err := latestRelease(ctx, api, i == 1)
-			results <- result{r, err}
-		}()
-	}
-	var best release
-	var failure error
-	for range 2 {
-		res := <-results
-		if res.err != nil {
-			if failure == nil || errors.Is(res.err, errReleaseMissing) {
-				failure = res.err
-			}
-			continue
-		}
-		if c := compareVersions(res.r.Tag, best.Tag); c > 0 || c == 0 && strings.HasPrefix(res.r.URL, githubReleases) {
-			best = res.r
-		}
-	}
-	if best.Tag != "" {
-		return best, nil
-	}
-	return release{}, failure
+	return latestRelease(ctx, api)
 }
 
 func currentRelease(ctx context.Context, api string) (release, error) {

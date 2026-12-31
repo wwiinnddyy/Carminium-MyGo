@@ -1394,10 +1394,10 @@ func (a *App) aboutSectionContent(pal visualPalette) {
 			aboutChevronRow(a.T("settings.section.update"), a.updateStatusText(), a.updates.available(), a.openUpdates),
 			aboutChevronRow(a.T("about.whatsNew"), a.T("update.features.sub"), false, a.showWhatsNew),
 			aboutChevronRow("查看 Release", "", false, func() {
-				openExternalURL("https://github.com/Seirai-Haraguchi/Project-Carminium/releases")
+				openExternalURL(githubReleases)
 			}),
 			aboutChevronRow("问题反馈", "", false, func() {
-				openExternalURL("https://github.com/Seirai-Haraguchi/Project-Carminium/issues")
+				openExternalURL("https://github.com/" + githubRepo + "/issues")
 			}),
 			aboutChevronRow("诊断信息", "", false, func() {
 				var ms runtime.MemStats
@@ -1430,8 +1430,7 @@ func (a *App) aboutSectionContent(pal visualPalette) {
 					ui.Text(title).Style(s.Font("Google Sans Flex"), s.FontSize(14), s.FontWeight(s.Medium))
 				})
 			}
-			linkCard("GitHub 仓库", iconGitHub, "https://github.com/Seirai-Haraguchi/Project-Carminium")
-			linkCard("GitLab 仓库", iconGitLab, "https://gitlab.com/Seirai-Haraguchi/carminium")
+			linkCard("GitHub 仓库", iconGitHub, "https://github.com/"+githubRepo)
 		})
 	})
 }

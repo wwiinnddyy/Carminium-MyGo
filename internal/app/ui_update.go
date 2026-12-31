@@ -80,7 +80,7 @@ func (a *App) loadReleases(notes, background bool) {
 		if notes {
 			data, err = currentRelease(u.ctx, githubAPI)
 		} else {
-			data, err = checkReleaseSources(u.ctx, githubAPI, gitlabAPI)
+			data, err = checkLatestRelease(u.ctx, githubAPI)
 		}
 		if u.ctx.Err() != nil {
 			return
