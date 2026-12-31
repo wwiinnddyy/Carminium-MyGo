@@ -69,7 +69,7 @@ jobs:
             artifact: desktop-linux-x64
             lfs: resources/linux/**
           - name: macOS x64
-            os: macos-latest
+            os: macos-15-intel
             platform: darwin/amd64
             artifact: desktop-macos-x64
             lfs: resources/darwin/**
@@ -289,7 +289,7 @@ jobs:
   ios:
     name: Mobile iOS (arm64, unsigned)
     needs: meta
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
