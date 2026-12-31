@@ -1,0 +1,71 @@
+name: Upstream release watch
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Check upstream releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare upstream latest release with version.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$(jq -r .github upstream.json)"
+          current="$(jq -r .version version.json)"
+          if ! latest_tag="$(gh api "repos/$upstream/releases/latest" --jq .tag_name)"; then
+            echo "::error::Could not read the latest release of $upstream"
+            exit 1
+          fi
+          latest="${latest_tag#v}"
+          echo "Upstream latest release: $latest_tag; our version.json: $current"
+
+          # Compare four numeric components; a plain string compare is wrong
+          # for values such as 1.3.100.0 vs 1.3.99.0.
+          IFS=. read -r -a cur <<< "$current"
+          IFS=. read -r -a up <<< "$latest"
+          newer=0
+          for i in 0 1 2 3; do
+            a="${cur[i]:-0}"; b="${up[i]:-0}"
+            a="${a%%-*}"; b="${b%%-*}"
+            a="${a:-0}"; b="${b:-0}"
+            if [ "$((b))" -gt "$((a))" ]; then newer=1; break; fi
+            if [ "$((b))" -lt "$((a))" ]; then break; fi
+          done
+          if [ "$newer" -ne 1 ]; then
+            echo "Our version $current is aligned with upstream $latest."
+            exit 0
+          fi
+
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label upstream-sync --limit 100 --json number,title \
+            | jq -r --arg tag "$latest_tag" '[.[] | select(.title | contains($tag))][0].number // empty')"
+          if [ -n "$existing" ]; then
+            echo "Tracking issue #$existing already exists for $latest_tag"
+            exit 0
+          fi
+
+          gh label create upstream-sync --repo "$GITHUB_REPOSITORY" --color 0e8a16 --description "Upstream release sync tasks" >/dev/null 2>&1 || true
+          title="Upstream release $latest_tag 已发布：移植功能并更新 version.json"
+          body="$(cat <<EOF
+          上游发布了新版本 **$latest_tag**，本仓库当前版本为 **$current**。按版本对齐原则，请完成以下步骤后再发布：
+
+          - [ ] 对照上游 \`main\` 与 \`mobile\` 分支移植 $latest_tag 对应功能（保持 MyGo 架构）
+          - [ ] 复制上游 \`$latest_tag\` 的 \`version.json\` 到本仓库根目录并运行 \`go run ./tools/syncversion\`
+          - [ ] 通过 \`build.yml\` 与本地测试
+          - [ ] 手动运行 \`release.yml\`（填写 version=\`$latest\`，确认 features_ported）
+
+          上游发布页：https://github.com/$upstream/releases/tag/$latest_tag
+          EOF
+          )"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label upstream-sync --body "$body"

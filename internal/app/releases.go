@@ -14,9 +14,6 @@ import (
 )
 
 const (
-	Version        = "1.3.367.2"
-	buildNumber    = "538.133672"
-	codename       = "五月猫"
 	githubRepo     = "wwiinnddyy/Carminium-MyGo"
 	githubAPI      = "https://api.github.com/repos/" + githubRepo
 	githubReleases = "https://github.com/" + githubRepo + "/releases"

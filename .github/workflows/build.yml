@@ -3,20 +3,13 @@ name: Build
 on:
   push:
     branches: [mygo]
-    tags: ["v*"]
   pull_request:
     branches: [mygo]
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to build (defaults to mygo.json; a leading v is ignored)"
+  workflow_call:
+    secrets:
+      MYGO_UPDATER_PRIVATE_KEY:
         required: false
-        type: string
-      release:
-        description: "Create or update a draft GitHub Release with the built packages"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -30,39 +23,30 @@ env:
 
 jobs:
   meta:
-    name: Resolve version
+    name: Check version
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
-      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check version files
+        run: go run ./tools/syncversion -check
       - name: Resolve version
         id: version
         shell: bash
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          config_version="$(jq -r .version mygo.json)"
-          if [ -n "$INPUT_VERSION" ]; then
-            version="${INPUT_VERSION#v}"
-          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            version="${GITHUB_REF_NAME#v}"
-            if [ "$version" != "$config_version" ]; then
-              echo "::error::Tag $GITHUB_REF_NAME does not match mygo.json version $config_version. Bump mygo.json before tagging, or dispatch the workflow with an explicit version."
-              exit 1
-            fi
-          else
-            version="$config_version"
-          fi
-          if [ -z "$version" ]; then
-            echo "::error::Could not determine the version to build"
+          version="$(jq -r .version version.json)"
+          if [ -z "$version" ] || [ "$version" = "null" ]; then
+            echo "::error::version.json has no version"
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "Building Project Carminium $version"
 
   desktop:
@@ -233,8 +217,51 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('go.sum') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+      - name: Configure Gradle mirrors
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/mirrors.gradle" <<'EOF'
+          // Maven Central and the Gradle Plugin Portal rate-limit GitHub-hosted
+          // runners with 429 responses; try mirrors before the official repos.
+          def mirrorUrls = [
+              'https://maven.aliyun.com/repository/google',
+              'https://maven.aliyun.com/repository/public',
+              'https://maven.aliyun.com/repository/gradle-plugin',
+          ]
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  mirrorUrls.each { mirrorUrl ->
+                      maven { url = mirrorUrl }
+                  }
+                  gradlePluginPortal()
+                  google()
+                  mavenCentral()
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  mirrorUrls.each { mirrorUrl ->
+                      maven { url = mirrorUrl }
+                  }
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
       - name: Build
-        run: go tool mygo build -platform android -version "${{ needs.meta.outputs.version }}"
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Android build attempt $attempt/3"
+            if go tool mygo build -platform android -version "${{ needs.meta.outputs.version }}"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
       - name: Collect artifacts
         shell: bash
         env:
@@ -296,39 +323,3 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
-
-  release:
-    name: Draft GitHub Release
-    needs: [meta, desktop, android, ios]
-    if: (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && inputs.release)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v7
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Write checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd dist
-          sha256sum * > "$RUNNER_TEMP/SHA256SUMS"
-          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
-          cat SHA256SUMS
-      - name: Create or update the draft release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.meta.outputs.tag }}
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; replacing its assets."
-          else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft \
-              --target "$GITHUB_SHA" --title "Project Carminium MyGo $TAG" --generate-notes
-          fi
-          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
