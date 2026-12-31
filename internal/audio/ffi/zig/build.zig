@@ -16,6 +16,19 @@ pub fn build(b: *std.Build) void {
         mod.linkSystemLibrary("ole32", .{}); mod.linkSystemLibrary("ksuser", .{});
         mod.linkSystemLibrary("avrt", .{}); mod.linkSystemLibrary("winmm", .{});
     } else if (os == .linux) {
+        // mygo builds Linux libraries with an explicit glibc version, such as
+        // x86_64-linux-gnu.2.28, which makes Zig treat the target as cross and
+        // search no host library directories. Name the multiarch directories
+        // where the -dev packages put libasound.so and libpulse.so.
+        const lib_dir: ?[]const u8 = switch (target.result.cpu.arch) {
+            .x86_64 => "/usr/lib/x86_64-linux-gnu",
+            .aarch64 => "/usr/lib/aarch64-linux-gnu",
+            .arm => "/usr/lib/arm-linux-gnueabihf",
+            else => null,
+        };
+        if (lib_dir) |d| mod.addLibraryPath(.{ .cwd_relative = d });
+        mod.addLibraryPath(.{ .cwd_relative = "/usr/lib64" });
+        mod.addLibraryPath(.{ .cwd_relative = "/usr/lib" });
         mod.linkSystemLibrary("asound", .{}); mod.linkSystemLibrary("pulse", .{});
         mod.linkSystemLibrary("m", .{}); mod.linkSystemLibrary("dl", .{}); mod.linkSystemLibrary("pthread", .{});
     } else if (os == .macos) {

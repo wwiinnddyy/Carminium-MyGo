@@ -19,12 +19,6 @@ import (
 	audioffi "carminium-mygo/internal/audio/ffi"
 )
 
-// Device is a playback device reported by the native backend.
-type Device struct {
-	Name  string `json:"name"`
-	Index int    `json:"index"`
-}
-
 type nativeFns struct {
 	Init             func(int32, int32, uint32, uint16) int32 `ffi:"ca_init"`
 	Start            func() int32                             `ffi:"ca_start"`
